@@ -1,0 +1,1103 @@
+// NostalgiaVerse database schema
+// PostgreSQL + Prisma ORM. Media binaries belong in S3-compatible storage;
+// only object metadata is stored here.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum RoleName {
+  USER
+  EDITOR
+  MODERATOR
+  ADMINISTRATOR
+}
+
+enum AgeBand {
+  UNKNOWN
+  CHILD
+  TEEN
+  ADULT
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING_DELETION
+  DELETED
+}
+
+enum TextDirection {
+  LTR
+  RTL
+}
+
+enum ContentStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+  REJECTED
+  ARCHIVED
+}
+
+enum Visibility {
+  PRIVATE
+  UNLISTED
+  PUBLIC
+}
+
+enum GameKind {
+  ARCADE
+  TRADITIONAL
+  PUZZLE
+  EDUCATIONAL
+  SIMULATION
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum CategoryScope {
+  GAME
+  ARTICLE
+  MEMORY
+  QUIZ
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  MULTIPLE_SELECT
+  TRUE_FALSE
+  IMAGE
+}
+
+enum ReactionKind {
+  HEART
+  NOSTALGIC
+  SMILE
+  THANK_YOU
+}
+
+enum ReportReason {
+  SPAM
+  HARASSMENT
+  HATE
+  SEXUAL_CONTENT
+  CHILD_SAFETY
+  VIOLENCE
+  DANGEROUS_ACTIVITY
+  PERSONAL_INFORMATION
+  COPYRIGHT
+  MISINFORMATION
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  UNDER_REVIEW
+  ACTIONED
+  DISMISSED
+}
+
+enum ModerationActionType {
+  APPROVE
+  REJECT
+  HIDE
+  RESTORE
+  WARN
+  SUSPEND
+  DELETE
+  DISMISS_REPORT
+  ESCALATE
+}
+
+enum SubscriptionStatus {
+  INCOMPLETE
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum BillingInterval {
+  MONTH
+  YEAR
+  LIFETIME
+}
+
+// ---------------------------------------------------------------------------
+// Identity, roles, consent and preferences
+// ---------------------------------------------------------------------------
+
+model User {
+  id                  String        @id @default(uuid()) @db.Uuid
+  email               String        @unique
+  emailVerified       DateTime?
+  passwordHash        String?
+  username            String        @unique
+  displayName         String
+  imageUrl            String?
+  ageBand             AgeBand       @default(UNKNOWN)
+  status              AccountStatus @default(ACTIVE)
+  lastLoginAt         DateTime?
+  deletionRequestedAt DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  preferences       UserPreference?
+  roleAssignments   UserRole[]
+  accounts          Account[]
+  sessions          Session[]
+  consents          ConsentRecord[]
+  gameSessions      GameSession[]
+  gameScores        GameScore[]
+  memories          Memory[]          @relation("MemoryAuthor")
+  reviewedMemories  Memory[]          @relation("MemoryReviewer")
+  articles          Article[]         @relation("ArticleContributor")
+  reviewedArticles  Article[]         @relation("ArticleReviewer")
+  comments          Comment[]
+  reactions         Reaction[]
+  favourites        Favourite[]
+  collections       Collection[]
+  quizAttempts      QuizAttempt[]
+  subscriptions     Subscription[]
+  payments          Payment[]
+  reports           Report[]          @relation("ReportReporter")
+  assignedReports   Report[]          @relation("ReportAssignee")
+  moderationActions ModerationAction[]
+  mediaAssets       MediaAsset[]
+
+  @@index([status, createdAt])
+  @@index([ageBand])
+  @@map("users")
+}
+
+model Role {
+  id          String     @id @default(uuid()) @db.Uuid
+  name        RoleName   @unique
+  description String?
+  isSystem    Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  users       UserRole[]
+
+  @@map("roles")
+}
+
+model UserRole {
+  userId     String   @db.Uuid
+  roleId     String   @db.Uuid
+  assignedBy String?  @db.Uuid
+  assignedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model UserPreference {
+  userId                  String      @id @db.Uuid
+  languageCode            String      @default("en")
+  countryCode             String?     @db.Char(2)
+  theme                   String      @default("system")
+  reducedMotion           Boolean     @default(false)
+  soundEnabled            Boolean     @default(true)
+  profileVisibility       Visibility  @default(PRIVATE)
+  memoryDefaultVisibility Visibility  @default(PRIVATE)
+  showOnLeaderboards      Boolean     @default(false)
+  emailDigest             Boolean     @default(false)
+  createdAt               DateTime    @default(now())
+  updatedAt               DateTime    @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  language Language  @relation(fields: [languageCode], references: [code], onDelete: Restrict)
+  country  Country?  @relation(fields: [countryCode], references: [code], onDelete: SetNull)
+
+  @@index([countryCode])
+  @@map("user_preferences")
+}
+
+model Account {
+  id                String  @id @default(uuid()) @db.Uuid
+  userId            String  @db.Uuid
+  type              String
+  provider          String
+  providerAccountId String
+  refreshToken      String?
+  accessToken       String?
+  expiresAt         Int?
+  tokenType         String?
+  scope             String?
+  idToken           String?
+  sessionState      String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(uuid()) @db.Uuid
+  sessionToken String   @unique
+  userId       String   @db.Uuid
+  expires      DateTime
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expires])
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+model ConsentRecord {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  kind       String
+  version    String
+  acceptedAt DateTime @default(now())
+  ipHash     String?
+  userAgent  String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, version])
+  @@index([kind, acceptedAt])
+  @@map("consent_records")
+}
+
+// ---------------------------------------------------------------------------
+// Internationalisation and geography
+// ---------------------------------------------------------------------------
+
+model Language {
+  code       String        @id
+  locale     String        @unique
+  name       String
+  nativeName String
+  direction  TextDirection @default(LTR)
+  fallback   String        @default("en")
+  isActive   Boolean       @default(true)
+  isDefault  Boolean       @default(false)
+  sortOrder  Int           @default(0)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  preferences          UserPreference[]
+  countryTranslations  CountryTranslation[]
+  gameTranslations     GameTranslation[]
+  articleTranslations  ArticleTranslation[]
+  memoryTranslations   MemoryTranslation[]
+  quizTranslations     QuizTranslation[]
+
+  @@map("languages")
+}
+
+model Country {
+  code         String   @id @db.Char(2)
+  slug         String   @unique
+  name         String
+  nativeName   String?
+  flagEmoji    String?
+  summary      String
+  description  String?
+  currencyCode String   @default("USD") @db.Char(3)
+  isActive     Boolean  @default(true)
+  isFeatured   Boolean  @default(false)
+  sortOrder    Int      @default(0)
+  seoTitle     String?
+  seoDescription String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  translations CountryTranslation[]
+  regions      Region[]
+  preferences  UserPreference[]
+  games        GameCountry[]
+  articles     Article[]
+  memories     Memory[]
+  quizzes      Quiz[]
+  planPrices   PlanPrice[]
+
+  @@index([isActive, sortOrder])
+  @@map("countries")
+}
+
+model CountryTranslation {
+  id             String        @id @default(uuid()) @db.Uuid
+  countryCode    String        @db.Char(2)
+  languageCode   String
+  name           String
+  summary        String
+  description    String?
+  seoTitle       String?
+  seoDescription String?
+  status         ContentStatus @default(DRAFT)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  country  Country  @relation(fields: [countryCode], references: [code], onDelete: Cascade)
+  language Language @relation(fields: [languageCode], references: [code], onDelete: Restrict)
+
+  @@unique([countryCode, languageCode])
+  @@index([languageCode, status])
+  @@map("country_translations")
+}
+
+model Region {
+  id          String   @id @default(uuid()) @db.Uuid
+  countryCode String   @db.Char(2)
+  code        String?
+  slug        String
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  country  Country   @relation(fields: [countryCode], references: [code], onDelete: Cascade)
+  articles Article[]
+  memories Memory[]
+
+  @@unique([countryCode, slug])
+  @@unique([countryCode, code])
+  @@index([countryCode, isActive, sortOrder])
+  @@map("regions")
+}
+
+model Decade {
+  id        String   @id @default(uuid()) @db.Uuid
+  slug      String   @unique
+  label     String
+  startYear Int
+  endYear   Int
+  summary   String
+  accent    String   @default("lavender")
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  games    GameDecade[]
+  articles Article[]
+  memories Memory[]
+  quizzes  Quiz[]
+
+  @@unique([startYear, endYear])
+  @@index([sortOrder])
+  @@map("decades")
+}
+
+// ---------------------------------------------------------------------------
+// Categories and media
+// ---------------------------------------------------------------------------
+
+model Category {
+  id          String        @id @default(uuid()) @db.Uuid
+  slug        String        @unique
+  name        String
+  description String?
+  scope       CategoryScope
+  icon        String?
+  parentId    String?       @db.Uuid
+  sortOrder   Int           @default(0)
+  isActive    Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children Category[] @relation("CategoryTree")
+  games    Game[]
+  articles Article[]
+  memories Memory[]
+  quizzes  Quiz[]
+
+  @@index([scope, isActive, sortOrder])
+  @@index([parentId])
+  @@map("categories")
+}
+
+model MediaAsset {
+  id            String        @id @default(uuid()) @db.Uuid
+  uploadedById  String?       @db.Uuid
+  bucket        String
+  objectKey     String        @unique
+  fileName      String
+  mimeType      String
+  sizeBytes     Int
+  width         Int?
+  height        Int?
+  checksum      String?
+  altText       String?
+  license       String
+  sourceUrl     String?
+  attribution   String?
+  status        ContentStatus @default(IN_REVIEW)
+  isPublic      Boolean       @default(false)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  uploadedBy User?     @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  games      Game[]
+  articles   Article[] @relation("ArticleHero")
+  memories   Memory[]
+  questions  Question[]
+  answers    Answer[]
+
+  @@index([uploadedById, createdAt])
+  @@index([status, isPublic])
+  @@index([mimeType])
+  @@map("media_assets")
+}
+
+// ---------------------------------------------------------------------------
+// Games
+// ---------------------------------------------------------------------------
+
+model Game {
+  id             String        @id @default(uuid()) @db.Uuid
+  slug           String        @unique
+  title          String
+  summary        String
+  description    String
+  instructions   String
+  controls       Json?
+  kind           GameKind
+  status         ContentStatus @default(DRAFT)
+  categoryId     String?       @db.Uuid
+  coverMediaId   String?       @db.Uuid
+  isPremium      Boolean       @default(false)
+  isFeatured     Boolean       @default(false)
+  minAge         Int           @default(6)
+  sortOrder      Int           @default(0)
+  publishedAt    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  category     Category?         @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  coverMedia   MediaAsset?       @relation(fields: [coverMediaId], references: [id], onDelete: SetNull)
+  translations GameTranslation[]
+  countries    GameCountry[]
+  decades      GameDecade[]
+  sessions     GameSession[]
+  scores       GameScore[]
+  articles     Article[]         @relation("RelatedGames")
+
+  @@index([status, isFeatured, sortOrder])
+  @@index([kind, status])
+  @@index([categoryId])
+  @@index([isPremium])
+  @@map("games")
+}
+
+model GameTranslation {
+  id           String        @id @default(uuid()) @db.Uuid
+  gameId       String        @db.Uuid
+  languageCode String
+  title        String
+  summary      String
+  description  String
+  instructions String
+  status       ContentStatus @default(DRAFT)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  game     Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  language Language @relation(fields: [languageCode], references: [code], onDelete: Restrict)
+
+  @@unique([gameId, languageCode])
+  @@index([languageCode, status])
+  @@map("game_translations")
+}
+
+model GameCountry {
+  gameId      String @db.Uuid
+  countryCode String @db.Char(2)
+
+  game    Game    @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  country Country @relation(fields: [countryCode], references: [code], onDelete: Cascade)
+
+  @@id([gameId, countryCode])
+  @@index([countryCode])
+  @@map("game_countries")
+}
+
+model GameDecade {
+  gameId   String @db.Uuid
+  decadeId String @db.Uuid
+
+  game   Game   @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  decade Decade @relation(fields: [decadeId], references: [id], onDelete: Cascade)
+
+  @@id([gameId, decadeId])
+  @@index([decadeId])
+  @@map("game_decades")
+}
+
+model GameSession {
+  id           String      @id @default(uuid()) @db.Uuid
+  gameId       String      @db.Uuid
+  userId       String?     @db.Uuid
+  sessionToken String      @unique
+  difficulty   Difficulty  @default(MEDIUM)
+  state        Json?
+  score        Int         @default(0)
+  startedAt    DateTime    @default(now())
+  completedAt  DateTime?
+  expiresAt    DateTime
+
+  game Game  @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([gameId, startedAt])
+  @@index([userId, startedAt])
+  @@index([expiresAt])
+  @@map("game_sessions")
+}
+
+model GameScore {
+  id           String     @id @default(uuid()) @db.Uuid
+  gameId       String     @db.Uuid
+  userId       String?    @db.Uuid
+  guestAlias   String?
+  score        Int
+  difficulty   Difficulty @default(MEDIUM)
+  durationMs   Int?
+  metadata     Json?
+  isVerified   Boolean    @default(false)
+  countryCode  String?    @db.Char(2)
+  createdAt    DateTime   @default(now())
+
+  game Game  @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([gameId, difficulty, score(sort: Desc)])
+  @@index([userId, createdAt])
+  @@index([countryCode, score(sort: Desc)])
+  @@map("game_scores")
+}
+
+// ---------------------------------------------------------------------------
+// Nostalgia library and memories
+// ---------------------------------------------------------------------------
+
+model Article {
+  id               String        @id @default(uuid()) @db.Uuid
+  slug             String        @unique
+  title            String
+  excerpt          String
+  body             String
+  countryCode      String?       @db.Char(2)
+  regionId         String?       @db.Uuid
+  decadeId         String?       @db.Uuid
+  categoryId       String?       @db.Uuid
+  languageCode     String        @default("en")
+  heroMediaId      String?       @db.Uuid
+  contributorId    String?       @db.Uuid
+  contributorName  String?
+  sourceNotes      String?
+  status           ContentStatus @default(DRAFT)
+  visibility       Visibility    @default(PUBLIC)
+  isFeatured       Boolean       @default(false)
+  isPremium        Boolean       @default(false)
+  publishedAt      DateTime?
+  reviewedById     String?       @db.Uuid
+  reviewedAt       DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  country      Country?             @relation(fields: [countryCode], references: [code], onDelete: SetNull)
+  region       Region?              @relation(fields: [regionId], references: [id], onDelete: SetNull)
+  decade       Decade?              @relation(fields: [decadeId], references: [id], onDelete: SetNull)
+  category     Category?            @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  heroMedia    MediaAsset?          @relation("ArticleHero", fields: [heroMediaId], references: [id], onDelete: SetNull)
+  contributor  User?                @relation("ArticleContributor", fields: [contributorId], references: [id], onDelete: SetNull)
+  reviewedBy   User?                @relation("ArticleReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  translations ArticleTranslation[]
+  relatedGames Game[]               @relation("RelatedGames")
+  memories     Memory[]             @relation("RelatedMemories")
+
+  @@index([status, visibility, publishedAt])
+  @@index([countryCode, decadeId, categoryId])
+  @@index([languageCode, status])
+  @@index([isFeatured, publishedAt])
+  @@map("articles")
+}
+
+model ArticleTranslation {
+  id           String        @id @default(uuid()) @db.Uuid
+  articleId    String        @db.Uuid
+  languageCode String
+  title        String
+  excerpt      String
+  body         String
+  status       ContentStatus @default(DRAFT)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  article  Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  language Language @relation(fields: [languageCode], references: [code], onDelete: Restrict)
+
+  @@unique([articleId, languageCode])
+  @@index([languageCode, status])
+  @@map("article_translations")
+}
+
+model Memory {
+  id                 String        @id @default(uuid()) @db.Uuid
+  slug               String        @unique
+  title              String
+  story              String
+  countryCode        String?       @db.Char(2)
+  regionId           String?       @db.Uuid
+  decadeId           String?       @db.Uuid
+  categoryId         String?       @db.Uuid
+  languageCode       String        @default("en")
+  authorId           String?       @db.Uuid
+  authorDisplayName  String?
+  mediaId            String?       @db.Uuid
+  status             ContentStatus @default(IN_REVIEW)
+  visibility         Visibility    @default(PRIVATE)
+  isFeatured         Boolean       @default(false)
+  moderationNotes    String?
+  contributorTermsVersion String?
+  contributorAcceptedAt   DateTime?
+  publishedAt        DateTime?
+  reviewedById       String?       @db.Uuid
+  reviewedAt         DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  country      Country?            @relation(fields: [countryCode], references: [code], onDelete: SetNull)
+  region       Region?             @relation(fields: [regionId], references: [id], onDelete: SetNull)
+  decade       Decade?             @relation(fields: [decadeId], references: [id], onDelete: SetNull)
+  category     Category?           @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  author       User?               @relation("MemoryAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  media        MediaAsset?         @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  reviewedBy   User?               @relation("MemoryReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  translations MemoryTranslation[]
+  comments     Comment[]
+  reactions    Reaction[]
+  favourites   Favourite[]
+  articles     Article[]           @relation("RelatedMemories")
+
+  @@index([status, visibility, publishedAt])
+  @@index([countryCode, decadeId, categoryId])
+  @@index([authorId, createdAt])
+  @@index([isFeatured, publishedAt])
+  @@map("memories")
+}
+
+model MemoryTranslation {
+  id           String        @id @default(uuid()) @db.Uuid
+  memoryId     String        @db.Uuid
+  languageCode String
+  title        String
+  story        String
+  status       ContentStatus @default(DRAFT)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  memory   Memory   @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+  language Language @relation(fields: [languageCode], references: [code], onDelete: Restrict)
+
+  @@unique([memoryId, languageCode])
+  @@index([languageCode, status])
+  @@map("memory_translations")
+}
+
+model Comment {
+  id        String        @id @default(uuid()) @db.Uuid
+  memoryId  String        @db.Uuid
+  authorId   String        @db.Uuid
+  parentId  String?       @db.Uuid
+  body      String
+  status    ContentStatus @default(IN_REVIEW)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  memory  Memory    @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+  author  User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent  Comment?  @relation("CommentThread", fields: [parentId], references: [id], onDelete: Cascade)
+  replies Comment[] @relation("CommentThread")
+
+  @@index([memoryId, status, createdAt])
+  @@index([authorId, createdAt])
+  @@index([parentId])
+  @@map("comments")
+}
+
+model Reaction {
+  id        String       @id @default(uuid()) @db.Uuid
+  memoryId  String       @db.Uuid
+  userId    String       @db.Uuid
+  kind      ReactionKind
+  createdAt DateTime     @default(now())
+
+  memory Memory @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([memoryId, userId, kind])
+  @@index([userId, createdAt])
+  @@map("reactions")
+}
+
+model Favourite {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  memoryId  String?  @db.Uuid
+  targetType String
+  targetId  String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  memory Memory? @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, targetType, targetId])
+  @@index([userId, createdAt])
+  @@index([targetType, targetId])
+  @@map("favourites")
+}
+
+model Collection {
+  id          String        @id @default(uuid()) @db.Uuid
+  slug        String        @unique
+  title       String
+  description String?
+  ownerId     String?       @db.Uuid
+  isEditorial Boolean       @default(false)
+  isPremium   Boolean       @default(false)
+  visibility  Visibility    @default(PRIVATE)
+  status      ContentStatus @default(DRAFT)
+  sortOrder   Int           @default(0)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  owner User?            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  items CollectionItem[]
+
+  @@index([status, visibility, sortOrder])
+  @@index([ownerId, createdAt])
+  @@map("collections")
+}
+
+model CollectionItem {
+  id           String   @id @default(uuid()) @db.Uuid
+  collectionId String   @db.Uuid
+  gameId       String?  @db.Uuid
+  articleId    String?  @db.Uuid
+  memoryId     String?  @db.Uuid
+  quizId       String?  @db.Uuid
+  note         String?
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@unique([collectionId, gameId, articleId, memoryId, quizId])
+  @@index([collectionId, sortOrder])
+  @@map("collection_items")
+}
+
+// ---------------------------------------------------------------------------
+// Quizzes
+// ---------------------------------------------------------------------------
+
+model Quiz {
+  id             String        @id @default(uuid()) @db.Uuid
+  slug           String        @unique
+  title          String
+  description    String
+  countryCode    String?       @db.Char(2)
+  decadeId       String?       @db.Uuid
+  categoryId     String?       @db.Uuid
+  languageCode   String        @default("en")
+  timeLimitSec   Int?
+  passingScore   Int           @default(60)
+  isDaily        Boolean       @default(false)
+  dailyDate      DateTime?     @db.Date
+  isPremium      Boolean       @default(false)
+  status         ContentStatus @default(DRAFT)
+  publishedAt    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  country      Country?          @relation(fields: [countryCode], references: [code], onDelete: SetNull)
+  decade       Decade?           @relation(fields: [decadeId], references: [id], onDelete: SetNull)
+  category     Category?         @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  translations QuizTranslation[]
+  questions    Question[]
+  attempts     QuizAttempt[]
+
+  @@unique([isDaily, dailyDate])
+  @@index([status, isDaily, dailyDate])
+  @@index([countryCode, decadeId, categoryId])
+  @@map("quizzes")
+}
+
+model QuizTranslation {
+  id           String        @id @default(uuid()) @db.Uuid
+  quizId       String        @db.Uuid
+  languageCode String
+  title        String
+  description  String
+  status       ContentStatus @default(DRAFT)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  quiz     Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  language Language @relation(fields: [languageCode], references: [code], onDelete: Restrict)
+
+  @@unique([quizId, languageCode])
+  @@index([languageCode, status])
+  @@map("quiz_translations")
+}
+
+model Question {
+  id           String       @id @default(uuid()) @db.Uuid
+  quizId       String       @db.Uuid
+  type         QuestionType @default(MULTIPLE_CHOICE)
+  prompt       String
+  explanation  String?
+  mediaId      String?      @db.Uuid
+  points       Int          @default(1)
+  timeLimitSec Int?
+  sortOrder    Int          @default(0)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  quiz    Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  media   MediaAsset?  @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  answers Answer[]
+
+  @@index([quizId, sortOrder])
+  @@map("questions")
+}
+
+model Answer {
+  id         String   @id @default(uuid()) @db.Uuid
+  questionId String   @db.Uuid
+  text       String
+  mediaId    String?  @db.Uuid
+  isCorrect  Boolean  @default(false)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  question Question   @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  media    MediaAsset? @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+
+  @@index([questionId, sortOrder])
+  @@map("answers")
+}
+
+model QuizAttempt {
+  id           String    @id @default(uuid()) @db.Uuid
+  quizId       String    @db.Uuid
+  userId       String?   @db.Uuid
+  guestToken   String?
+  score        Int       @default(0)
+  maxScore     Int       @default(0)
+  percentage   Float     @default(0)
+  answers      Json
+  timeSpentMs  Int?
+  isDaily      Boolean   @default(false)
+  startedAt    DateTime  @default(now())
+  completedAt  DateTime?
+
+  quiz Quiz  @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([quizId, score(sort: Desc)])
+  @@index([userId, completedAt])
+  @@index([isDaily, completedAt])
+  @@map("quiz_attempts")
+}
+
+// ---------------------------------------------------------------------------
+// Membership and payments
+// ---------------------------------------------------------------------------
+
+model Plan {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique
+  name        String
+  description String
+  features    Json
+  limits      Json
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  prices        PlanPrice[]
+  subscriptions Subscription[]
+
+  @@index([isActive, sortOrder])
+  @@map("plans")
+}
+
+model PlanPrice {
+  id              String          @id @default(uuid()) @db.Uuid
+  planId          String          @db.Uuid
+  countryCode     String?         @db.Char(2)
+  currencyCode    String          @db.Char(3)
+  interval        BillingInterval
+  amountMinor     Int
+  providerPriceId String?
+  isActive        Boolean         @default(true)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  plan    Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+  country Country? @relation(fields: [countryCode], references: [code], onDelete: SetNull)
+
+  @@unique([planId, countryCode, currencyCode, interval])
+  @@index([countryCode, currencyCode, isActive])
+  @@map("plan_prices")
+}
+
+model Subscription {
+  id                     String             @id @default(uuid()) @db.Uuid
+  userId                 String             @db.Uuid
+  planId                 String             @db.Uuid
+  status                 SubscriptionStatus @default(INCOMPLETE)
+  provider               String             @default("demo")
+  providerCustomerId     String?
+  providerSubscriptionId String?            @unique
+  currentPeriodStart     DateTime?
+  currentPeriodEnd       DateTime?
+  cancelAtPeriodEnd      Boolean            @default(false)
+  canceledAt             DateTime?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan     Plan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  payments Payment[]
+
+  @@index([userId, status])
+  @@index([status, currentPeriodEnd])
+  @@map("subscriptions")
+}
+
+model Payment {
+  id                String        @id @default(uuid()) @db.Uuid
+  userId            String        @db.Uuid
+  subscriptionId    String?       @db.Uuid
+  amountMinor       Int
+  currencyCode      String        @db.Char(3)
+  status            PaymentStatus @default(PENDING)
+  provider          String        @default("demo")
+  providerPaymentId String?       @unique
+  idempotencyKey    String?       @unique
+  failureCode       String?
+  metadata          Json?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@map("payments")
+}
+
+// ---------------------------------------------------------------------------
+// Trust, safety and auditing
+// ---------------------------------------------------------------------------
+
+model Report {
+  id           String       @id @default(uuid()) @db.Uuid
+  reporterId   String?      @db.Uuid
+  targetType   String
+  targetId     String       @db.Uuid
+  reason       ReportReason
+  details      String?
+  status       ReportStatus @default(OPEN)
+  assignedToId String?      @db.Uuid
+  resolution   String?
+  resolvedAt   DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  reporter  User?              @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  assignee  User?              @relation("ReportAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  actions   ModerationAction[]
+
+  @@index([status, createdAt])
+  @@index([targetType, targetId])
+  @@index([assignedToId, status])
+  @@index([reason, status])
+  @@map("reports")
+}
+
+model ModerationAction {
+  id         String               @id @default(uuid()) @db.Uuid
+  reportId   String?              @db.Uuid
+  actorId    String               @db.Uuid
+  targetType String
+  targetId   String               @db.Uuid
+  action     ModerationActionType
+  notes      String?
+  metadata   Json?
+  createdAt  DateTime             @default(now())
+
+  report Report? @relation(fields: [reportId], references: [id], onDelete: SetNull)
+  actor  User    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([targetType, targetId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([reportId])
+  @@map("moderation_actions")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String
+  entityType String
+  entityId   String?
+  ipHash     String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}

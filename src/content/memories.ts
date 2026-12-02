@@ -1,0 +1,188 @@
+import type { Memory } from "./types";
+
+export const memories: Memory[] = [
+  {
+    slug: "the-last-marble-in-the-tin",
+    title: "The last marble in the biscuit tin",
+    story:
+      "Every marble had a history: the cloudy one won before the monsoon, the green one traded at school and the tiny clear one kept for luck. The tin itself was dented, but opening it still felt like opening a treasury.",
+    countryCode: "BD",
+    region: "Dhaka",
+    decadeSlug: "2000-2004",
+    category: "Childhood collections",
+    language: "en",
+    displayName: "Illustrative memory · Dhaka",
+    featured: true,
+    isIllustrative: true,
+    status: "published",
+  },
+  {
+    slug: "one-tip-one-hand",
+    title: "One tip, one hand and the last over",
+    story:
+      "Our lane had a rule for every surface. A one-bounce catch counted double before lunch, and the final over always seemed to last longer than the rest of the match. The score was less important than having a story to retell on the walk home.",
+    countryCode: "IN",
+    region: "Maharashtra",
+    decadeSlug: "2005-2009",
+    category: "Street games",
+    language: "en",
+    displayName: "Illustrative memory · Pune",
+    featured: true,
+    isIllustrative: true,
+    status: "published",
+  },
+  {
+    slug: "the-geometry-box-compass",
+    title: "The compass that drew every circle except the right one",
+    story:
+      "My geometry box had a compass with a mind of its own. A friend could make it draw a perfect circle; in my hand it always slipped at the last moment. We treated that battered box like professional equipment.",
+    countryCode: "PK",
+    region: "Punjab",
+    decadeSlug: "2000-2004",
+    category: "School stationery",
+    language: "en",
+    displayName: "Illustrative memory · Lahore",
+    featured: true,
+    isIllustrative: true,
+    status: "published",
+  },
+  {
+    slug: "tokens-in-a-paper-cup",
+    title: "Tokens in a paper cup",
+    story:
+      "The arcade near the cinema gave out tokens in a paper cup. I remember the sound more than any high score: the cup rattling, the cabinet buttons clicking and everyone leaning in when a continue screen appeared.",
+    countryCode: "US",
+    region: "Northeast",
+    decadeSlug: "1995-1999",
+    category: "Arcades",
+    language: "en",
+    displayName: "Illustrative memory · New Jersey",
+    featured: true,
+    isIllustrative: true,
+    status: "published",
+  },
+  {
+    slug: "chalk-after-the-rain",
+    title: "Chalk after the rain",
+    story:
+      "The hopscotch grid survived until the first shower. We redrew it with a different number missing each time, then argued cheerfully about whether the new version was harder. The pavement never looked quite the same twice.",
+    countryCode: "GB",
+    region: "Scotland",
+    decadeSlug: "2000-2004",
+    category: "Playground games",
+    language: "en",
+    displayName: "Illustrative memory · Glasgow",
+    featured: true,
+    isIllustrative: true,
+    status: "published",
+  },
+  {
+    slug: "the-shuttle-above-the-circle",
+    title: "The shuttle above the circle",
+    story:
+      "At first I could only kick the jianzi straight up. Then an older neighbour showed me how to soften my foot and let it fall. The whole circle cheered when I finally managed three passes without chasing it across the courtyard.",
+    countryCode: "CN",
+    region: "Beijing",
+    decadeSlug: "2005-2009",
+    category: "Traditional games",
+    language: "en",
+    displayName: "Illustrative memory · Beijing",
+    featured: true,
+    isIllustrative: true,
+    status: "published",
+  },
+  {
+    slug: "monsoon-on-the-veranda",
+    title: "Monsoon on the veranda",
+    story:
+      "When the rain arrived, the whole neighbourhood seemed to move onto its verandas. We listened to water in the drains, watched the river change colour from a safe distance and waited for the kitchen sounds that meant something warm was being prepared.",
+    countryCode: "BD",
+    region: "Sylhet",
+    decadeSlug: "1995-1999",
+    category: "River and pond memories",
+    language: "en",
+    displayName: "Illustrative memory · Sylhet",
+    featured: true,
+    isIllustrative: true,
+    status: "published",
+  },
+  {
+    slug: "lunchbox-diplomacy",
+    title: "Lunchbox diplomacy",
+    story:
+      "My best friend always had the better snack, or so I thought. One day we swapped without negotiating and discovered we had each been envying the other’s lunch for months. After that, we shared both.",
+    countryCode: "IN",
+    region: "Tamil Nadu",
+    decadeSlug: "2005-2009",
+    category: "School lunch",
+    language: "en",
+    displayName: "Illustrative memory · Chennai",
+    isIllustrative: true,
+    status: "published",
+  },
+  {
+    slug: "the-rental-shop-bell",
+    title: "The bell above the rental-shop door",
+    story:
+      "The shop bell meant Friday. We had twenty minutes to choose, which was never enough. My sister read the back of every case while I checked whether the game I wanted had finally been returned.",
+    countryCode: "US",
+    region: "West",
+    decadeSlug: "2000-2004",
+    category: "Old technology",
+    language: "en",
+    displayName: "Illustrative memory · Oregon",
+    isIllustrative: true,
+    status: "published",
+  },
+  {
+    slug: "a-seat-by-the-window",
+    title: "A seat by the dinner-hall window",
+    story:
+      "We saved the same seat every Thursday because you could see the netball court from the window. The dinner itself changed; the view, the saved seat and the race to finish first remained exactly the same.",
+    countryCode: "GB",
+    region: "Wales",
+    decadeSlug: "2005-2009",
+    category: "School life",
+    language: "en",
+    displayName: "Illustrative memory · Cardiff",
+    isIllustrative: true,
+    status: "published",
+  },
+  {
+    slug: "the-spinning-top-string",
+    title: "The string around the spinning top",
+    story:
+      "My grandfather could make the top look asleep while it spun. I was all elbows and impatience. He never gave a long lesson; he just reset the top and let me try again until the movement finally made sense.",
+    countryCode: "PK",
+    region: "Khyber Pakhtunkhwa",
+    decadeSlug: "1995-1999",
+    category: "Family traditions",
+    language: "en",
+    displayName: "Illustrative memory · Peshawar",
+    isIllustrative: true,
+    status: "published",
+  },
+  {
+    slug: "paper-boats-on-a-dry-veranda",
+    title: "Paper boats on a dry veranda",
+    story:
+      "We folded paper boats during the heaviest rain, then raced them along a chalk river drawn safely on the veranda. The real river stayed beyond the fields. Ours had waterfalls made from blue crayon and a harbour under a chair.",
+    countryCode: "BD",
+    region: "Khulna",
+    decadeSlug: "2000-2004",
+    category: "Paper games",
+    language: "en",
+    displayName: "Illustrative memory · Khulna",
+    featured: true,
+    isIllustrative: true,
+    status: "published",
+  },
+];
+
+export function getMemory(slug: string) {
+  return memories.find((memory) => memory.slug === slug);
+}
+
+export function getMemoriesByCountry(countryCode: string) {
+  return memories.filter((memory) => memory.countryCode === countryCode);
+}
